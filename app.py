@@ -1,6 +1,7 @@
 import os
 import base64
 import tempfile
+import logging
 from flask import Flask, request, render_template_string, send_file
 from jinja2 import Template
 from weasyprint import HTML
@@ -8,7 +9,11 @@ from datetime import datetime, timedelta
 import random
 import pandas as pd
 
+# Configure logging for debugging
+logging.basicConfig(level=logging.DEBUG)
+
 app = Flask(__name__)
+app.secret_key = os.environ.get("SESSION_SECRET", "fallback-secret-key-for-development")
 
 # -------------------- Shared Receipt Template --------------------
 receipt_template = """<!DOCTYPE html>
@@ -87,28 +92,27 @@ ADDRESSES = [
 def home():
     return render_template_string("""
     <!DOCTYPE html>
-    <html lang="en">
+    <html lang="en" data-bs-theme="dark">
     <head>
         <title>Receipt Generator</title>
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+        <link href="https://cdn.replit.com/agent/bootstrap-agent-dark-theme.min.css" rel="stylesheet">
         <style>
             body {
-                background-color: #f8f9fa;
                 display: flex;
                 justify-content: center;
                 align-items: center;
-                height: 50vh;
+                height: 100vh;
                 flex-direction: column;
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             }
             h1 {
                 margin-bottom: 3rem;
                 font-weight: 700;
             }
             .btn-lg {
-                width: 240px;
+                width: 280px;
                 font-weight: 600;
+                margin: 0.5rem;
             }
             .btn-container {
                 display: flex;
@@ -119,11 +123,19 @@ def home():
         </style>
     </head>
     <body>
-        <h1>Select Receipt Generator</h1>
-        <div class="btn-container">
-            <a href="/manual" class="btn btn-primary btn-lg shadow-sm">Manual Receipt Generator</a>
-            <a href="/excel" class="btn btn-success btn-lg shadow-sm">Excel Receipt Generator</a>
+        <div class="container text-center">
+            <h1>Receipt Generator</h1>
+            <div class="btn-container">
+                <a href="/manual" class="btn btn-outline-primary btn-lg">
+                    <i data-feather="edit-3"></i> Manual Receipt Generator
+                </a>
+                <a href="/excel" class="btn btn-outline-success btn-lg">
+                    <i data-feather="upload"></i> Excel Receipt Generator
+                </a>
+            </div>
         </div>
+        <script src="https://unpkg.com/feather-icons"></script>
+        <script>feather.replace()</script>
     </body>
     </html>
     """)
@@ -149,7 +161,7 @@ def manual():
             date_obj = datetime.strptime(date, "%Y-%m-%d")
             date_str = date_obj.strftime("%a, %B %d, %Y")
         except:
-            return "Invalid date", 400
+            return "Invalid date format", 400
 
         try:
             start_dt = datetime.strptime(start_time, "%H:%M")
@@ -171,9 +183,11 @@ def manual():
             trip_pickup = drop_address
             trip_drop = pickup_address
 
+        # Load PNG icon and convert to data URI
         image_path = os.path.abspath("money.png")
         if not os.path.exists(image_path):
             return "money.png not found in current directory", 500
+        
         with open(image_path, "rb") as img_file:
             image_base64 = base64.b64encode(img_file.read()).decode("utf-8")
             image_data_uri = f"data:image/png;base64,{image_base64}"
@@ -194,111 +208,96 @@ def manual():
 
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
             HTML(string=html).write_pdf(tmp.name)
-            return send_file(tmp.name, as_attachment=True, download_name=f"{date}.pdf")
+            return send_file(tmp.name, as_attachment=True, download_name=f"receipt_{date}.pdf")
 
     options = ''.join([f'<option value="{name}">{name}</option>' for name, _ in ADDRESSES])
     return render_template_string(f"""
     <!DOCTYPE html>
-    <html lang="en">
+    <html lang="en" data-bs-theme="dark">
     <head>
         <title>Manual Trip Entry</title>
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-        <style>
-            body {{
-                background-color: #f8f9fa;
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            }}
-            .container {{
-                max-width: 720px;
-                margin-top: 40px;
-                margin-bottom: 40px;
-            }}
-            .card {{
-                border-radius: 15px;
-                box-shadow: 0 8px 20px rgb(0 0 0 / 0.1);
-                padding: 30px;
-            }}
-            h2 {{
-                font-weight: 700;
-                margin-bottom: 30px;
-                color: #333;
-            }}
-            .form-label {{
-                font-weight: 600;
-                color: #555;
-            }}
-            .btn-primary {{
-                font-weight: 700;
-                padding: 12px 40px;
-            }}
-            .note {{
-                font-size: 0.85rem;
-                color: #666;
-                margin-top: 15px;
-            }}
-        </style>
+        <link href="https://cdn.replit.com/agent/bootstrap-agent-dark-theme.min.css" rel="stylesheet">
     </head>
     <body>
         <div class="container">
-            <div class="card bg-white">
-                <h2>Enter Trip Details</h2>
-              
-            <form method="post" class="row g-3">
-  <div class="col-md-6">
-    <label for="username" class="form-label">Name</label>
-    <input type="text" id="username" name="username" class="form-control" required>
-  </div>
-  <div class="col-md-6">
-    <label for="date" class="form-label">Date</label>
-    <input type="date" id="date" name="date" class="form-control" required>
-  </div>
+            <div class="row justify-content-center">
+                <div class="col-lg-8">
+                    <div class="card mt-4">
+                        <div class="card-body">
+                            <h2 class="card-title text-center mb-4">
+                                <i data-feather="edit-3"></i> Enter Trip Details
+                            </h2>
+                          
+                            <form method="post" class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="username" class="form-label">Name</label>
+                                    <input type="text" id="username" name="username" class="form-control" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="date" class="form-label">Date</label>
+                                    <input type="date" id="date" name="date" class="form-control" required>
+                                </div>
 
-  <div class="col-md-6">
-    <label for="from" class="form-label">From (Pickup)</label>
-    <select id="from" name="from" class="form-select" required>{options}</select>
-  </div>
-  <div class="col-md-6">
-    <label for="to" class="form-label">To (Drop)</label>
-    <select id="to" name="to" class="form-select" required>{options}</select>
-  </div>
+                                <div class="col-md-6">
+                                    <label for="from" class="form-label">From (Pickup)</label>
+                                    <select id="from" name="from" class="form-select" required>{options}</select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="to" class="form-label">To (Drop)</label>
+                                    <select id="to" name="to" class="form-select" required>{options}</select>
+                                </div>
 
-  <div class="col-md-3">
-    <label for="km" class="form-label">KM</label>
-    <input type="number" step="0.1" id="km" name="km" class="form-control" required>
-  </div>
-  <div class="col-md-3">
-    <label for="amount" class="form-label">Amount (₹)</label>
-    <input type="number" step="0.01" id="amount" name="amount" class="form-control" required>
-  </div>
-  <div class="col-md-3">
-    <label for="start_time" class="form-label">Start Time</label>
-    <input type="time" id="start_time" name="start_time" class="form-control" required>
-  </div>
-  <div class="col-md-3">
-    <label for="end_time" class="form-label">End Time</label>
-    <input type="time" id="end_time" name="end_time" class="form-control" required>
-  </div>
+                                <div class="col-md-3">
+                                    <label for="km" class="form-label">KM</label>
+                                    <input type="number" step="0.1" id="km" name="km" class="form-control" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="amount" class="form-label">Amount (₹)</label>
+                                    <input type="number" step="0.01" id="amount" name="amount" class="form-control" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="start_time" class="form-label">Start Time</label>
+                                    <input type="time" id="start_time" name="start_time" class="form-control" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="end_time" class="form-label">End Time</label>
+                                    <input type="time" id="end_time" name="end_time" class="form-control" required>
+                                </div>
 
-  <div class="col-12 text-center mt-4">
-    <button type="submit" class="btn btn-primary btn-lg">Generate PDF</button>
-  </div>
-</form>
-
-                
-                
-                <p class="note text-center"><small>Trips starting before 12:00 are treated as Morning; after 12:00 as Evening (pickup/drop swapped accordingly).</small></p>
-                <div class="text-center mt-3">
-                    <a href="/" class="btn btn-outline-secondary">Back to Home</a>
+                                <div class="col-12 text-center mt-4">
+                                    <button type="submit" class="btn btn-primary btn-lg">
+                                        <i data-feather="download"></i> Generate PDF
+                                    </button>
+                                </div>
+                            </form>
+                            
+                            <div class="alert alert-info mt-4">
+                                <small>
+                                    <i data-feather="info"></i>
+                                    Trips starting before 12:00 are treated as Morning; after 12:00 as Evening (pickup/drop swapped accordingly).
+                                </small>
+                            </div>
+                            
+                            <div class="text-center mt-3">
+                                <a href="/" class="btn btn-outline-secondary">
+                                    <i data-feather="arrow-left"></i> Back to Home
+                                </a>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
+        <script src="https://unpkg.com/feather-icons"></script>
+        <script>feather.replace()</script>
     </body>
     </html>
     """)
 
 # -------------------- Excel Receipt Generator --------------------
 def match_column(df_columns, keywords):
+    """Match column names with keywords for Excel processing"""
     for col in df_columns:
         col_clean = col.strip().lower()
         if any(k in col_clean for k in keywords):
@@ -306,6 +305,7 @@ def match_column(df_columns, keywords):
     return None
 
 def parse_time_cell(cell):
+    """Parse time from Excel cell"""
     if isinstance(cell, datetime):
         return cell
     cell = str(cell).strip()
@@ -324,171 +324,188 @@ def excel():
         if not file:
             return "No file uploaded", 400
 
-        df = pd.read_excel(file)
-        df.columns = [col.strip() for col in df.columns]
+        try:
+            df = pd.read_excel(file)
+            df.columns = [col.strip() for col in df.columns]
 
-        col_date = match_column(df.columns, ["date"])
-        col_from = match_column(df.columns, ["from"])
-        col_to = match_column(df.columns, ["to"])
-        col_kms = match_column(df.columns, ["km"])
-        col_amount = match_column(df.columns, ["amount"])
-        col_start_time = match_column(df.columns, ["start"])
-        col_end_time = match_column(df.columns, ["end"])
+            # Map columns
+            col_date = match_column(df.columns, ["date"])
+            col_from = match_column(df.columns, ["from"])
+            col_to = match_column(df.columns, ["to"])
+            col_kms = match_column(df.columns, ["km"])
+            col_amount = match_column(df.columns, ["amount"])
+            col_start_time = match_column(df.columns, ["start"])
+            col_end_time = match_column(df.columns, ["end"])
 
-        required = {
-            "Date": col_date,
-            "From": col_from,
-            "To": col_to,
-            "KM": col_kms,
-            "Amount": col_amount,
-            "Trip start time": col_start_time,
-            "Trip end time": col_end_time
-        }
+            required = {
+                "Date": col_date,
+                "From": col_from,
+                "To": col_to,
+                "KM": col_kms,
+                "Amount": col_amount,
+                "Start Time": col_start_time,
+                "End Time": col_end_time
+            }
 
-        missing = [k for k, v in required.items() if not v]
-        if missing:
-            return f"Missing columns in Excel: {missing}", 400
+            missing = [k for k, v in required.items() if v is None]
+            if missing:
+                return f"Missing columns: {', '.join(missing)}", 400
 
-        start_times, end_times, durations = [], [], []
-        for i, row in df.iterrows():
-            start_raw = row.get(col_start_time)
-            end_raw = row.get(col_end_time)
+            # Load PNG icon
+            image_path = os.path.abspath("money.png")
+            if not os.path.exists(image_path):
+                return "money.png not found in current directory", 500
+            
+            with open(image_path, "rb") as img_file:
+                image_base64 = base64.b64encode(img_file.read()).decode("utf-8")
+                image_data_uri = f"data:image/png;base64,{image_base64}"
 
-            start_dt = parse_time_cell(start_raw)
-            end_dt = parse_time_cell(end_raw)
+            # Generate combined PDF
+            all_html = ""
+            template = Template(receipt_template)
 
-            if start_dt and end_dt:
-                if end_dt < start_dt:
-                    end_dt += timedelta(days=1)
-                duration = int((end_dt - start_dt).total_seconds() // 60)
-            else:
-                if i % 2 == 0:
-                    start_dt = datetime.strptime(f"07:{random.randint(30, 50)}", "%H:%M")
-                else:
-                    start_dt = datetime.strptime(f"18:{random.randint(30, 59)}", "%H:%M")
-                end_dt = start_dt + timedelta(minutes=15)
-                duration = 15
+            for _, row in df.iterrows():
+                try:
+                    # Parse date
+                    date_val = row[col_date]
+                    if isinstance(date_val, datetime):
+                        date_obj = date_val
+                    else:
+                        date_obj = datetime.strptime(str(date_val).strip(), "%Y-%m-%d")
+                    date_str = date_obj.strftime("%a, %B %d, %Y")
 
-            start_times.append(start_dt.strftime("%H:%M"))
-            end_times.append(end_dt.strftime("%H:%M"))
-            durations.append(duration)
+                    # Parse times
+                    start_time_val = parse_time_cell(row[col_start_time])
+                    end_time_val = parse_time_cell(row[col_end_time])
+                    
+                    if not start_time_val or not end_time_val:
+                        continue
 
-        df["Start_Time"] = start_times
-        df["End_Time"] = end_times
-        df["TimeTaken"] = durations
-        df["DateStr"] = pd.to_datetime(df[col_date], errors="coerce").dt.strftime('%a, %B %d, %Y')
+                    start_time = start_time_val.strftime("%H:%M")
+                    end_time = end_time_val.strftime("%H:%M")
 
-        image_path = os.path.abspath("money.png")
-        if not os.path.exists(image_path):
-            return "money.png not found in current directory", 500
+                    # Calculate duration
+                    if end_time_val < start_time_val:
+                        end_time_val += timedelta(days=1)
+                    duration = int((end_time_val - start_time_val).total_seconds() // 60)
 
-        with open(image_path, "rb") as img_file:
-            image_base64 = base64.b64encode(img_file.read()).decode("utf-8")
-            image_data_uri = f"data:image/png;base64,{image_base64}"
+                    # Get addresses
+                    pickup_input = str(row[col_from]).strip()
+                    drop_input = str(row[col_to]).strip()
+                    pickup_address = dict(ADDRESSES).get(pickup_input, pickup_input)
+                    drop_address = dict(ADDRESSES).get(drop_input, drop_input)
 
-        template = Template(receipt_template)
-        combined_html = ""
-        for _, row in df.iterrows():
-            html = template.render(
-                username=username,
-                Amount=row[col_amount],
-                DateStr=row["DateStr"],
-                Pickup_Address=row[col_from],
-                Drop_Address=row[col_to],
-                KM=row[col_kms],
-                TimeTaken=row["TimeTaken"],
-                Start_Time=row["Start_Time"],
-                End_Time=row["End_Time"],
-                image_path=image_data_uri
-            )
-            combined_html += html
+                    # Morning/Evening logic
+                    if start_time_val.hour < 12:
+                        trip_pickup = pickup_address
+                        trip_drop = drop_address
+                    else:
+                        trip_pickup = drop_address
+                        trip_drop = pickup_address
 
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-            HTML(string=combined_html).write_pdf(tmp.name)
-            month_name = datetime.now().strftime("%B")
-            return send_file(tmp.name, as_attachment=True, download_name=f"{month_name} Travel Expenses.pdf")
+                    html = template.render(
+                        username=username,
+                        DateStr=date_str,
+                        Pickup_Address=trip_pickup,
+                        Drop_Address=trip_drop,
+                        KM=str(row[col_kms]),
+                        Amount=str(row[col_amount]),
+                        Start_Time=start_time,
+                        End_Time=end_time,
+                        TimeTaken=str(duration),
+                        image_path=image_data_uri
+                    )
+                    all_html += html
+
+                except Exception as e:
+                    app.logger.error(f"Error processing row: {e}")
+                    continue
+
+            if not all_html:
+                return "No valid receipts generated from Excel data", 400
+
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+                HTML(string=all_html).write_pdf(tmp.name)
+                return send_file(tmp.name, as_attachment=True, download_name="bulk_receipts.pdf")
+
+        except Exception as e:
+            app.logger.error(f"Excel processing error: {e}")
+            return f"Error processing Excel file: {str(e)}", 400
 
     return render_template_string("""
     <!DOCTYPE html>
-    <html lang="en">
+    <html lang="en" data-bs-theme="dark">
     <head>
         <title>Excel Receipt Generator</title>
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-        <style>
-            body {
-                background-color: #f8f9fa;
-                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            }
-            .container {
-                max-width: 600px;
-                margin-top: 50px;
-                margin-bottom: 50px;
-            }
-            .card {
-                border-radius: 15px;
-                box-shadow: 0 8px 20px rgb(0 0 0 / 0.1);
-                padding: 30px;
-            }
-            h2 {
-                font-weight: 700;
-                margin-bottom: 30px;
-                color: #333;
-                text-align: center;
-            }
-            .form-label {
-                font-weight: 600;
-                color: #555;
-            }
-            .btn-success {
-                font-weight: 700;
-                padding: 12px 40px;
-                width: 100%;
-            }
-            .back-link {
-                text-align: center;
-                margin-top: 20px;
-            }
-        </style>
+        <link href="https://cdn.replit.com/agent/bootstrap-agent-dark-theme.min.css" rel="stylesheet">
     </head>
     <body>
         <div class="container">
-            <div class="card bg-white">
-                <h2>Upload Excel for Receipt Generation</h2>
-                <form method="post" enctype="multipart/form-data">
-                    <div class="mb-3">
-                        <label for="username" class="form-label">Your Name</label>
-                        <input type="text" id="username" name="username" class="form-control" required>
+            <div class="row justify-content-center">
+                <div class="col-lg-8">
+                    <div class="card mt-4">
+                        <div class="card-body">
+                            <h2 class="card-title text-center mb-4">
+                                <i data-feather="upload"></i> Excel Receipt Generator
+                            </h2>
+                            
+                            <form method="post" enctype="multipart/form-data" class="mb-4">
+                                <div class="mb-3">
+                                    <label for="username" class="form-label">Username</label>
+                                    <input type="text" id="username" name="username" class="form-control" 
+                                           placeholder="Enter your name" required>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="file" class="form-label">Excel File</label>
+                                    <input type="file" id="file" name="file" class="form-control" 
+                                           accept=".xlsx,.xls" required>
+                                </div>
+                                
+                                <div class="text-center">
+                                    <button type="submit" class="btn btn-success btn-lg">
+                                        <i data-feather="upload"></i> Generate Bulk PDFs
+                                    </button>
+                                </div>
+                            </form>
+                            
+                            <div class="alert alert-info">
+                                <h6><i data-feather="info"></i> Required Excel Columns:</h6>
+                                <ul class="mb-0">
+                                    <li><strong>Date:</strong> Travel date (YYYY-MM-DD format)</li>
+                                    <li><strong>From:</strong> Pickup location</li>
+                                    <li><strong>To:</strong> Drop location</li>
+                                    <li><strong>KM:</strong> Distance in kilometers</li>
+                                    <li><strong>Amount:</strong> Trip fare</li>
+                                    <li><strong>Start:</strong> Start time (HH:MM format)</li>
+                                    <li><strong>End:</strong> End time (HH:MM format)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="text-center">
+                                <a href="/template.xlsx" class="btn btn-outline-info me-2">
+                                    <i data-feather="download"></i> Download Template
+                                </a>
+                                <a href="/" class="btn btn-outline-secondary">
+                                    <i data-feather="arrow-left"></i> Back to Home
+                                </a>
+                            </div>
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label for="file" class="form-label">Excel File (.xlsx)</label>
-                        <input type="file" id="file" name="file" accept=".xlsx" class="form-control" required>
-                    </div>
-                    <button type="submit" class="btn btn-success">Generate PDF</button>
-                    <div class="mt-4 text-center">
-                        <a href="/download-template" class="btn btn-primary">Download Excel Template</a>
-                    </div>
-                </form>
-                <div class="back-link mt-3">
-                    <a href="/" class="btn btn-outline-secondary">Back to Home</a>
                 </div>
             </div>
         </div>
+        <script src="https://unpkg.com/feather-icons"></script>
+        <script>feather.replace()</script>
     </body>
     </html>
     """)
 
-# -------------------- Excel Template Download --------------------
-@app.route("/download-template")
+@app.route("/template.xlsx")
 def download_template():
-    template_path = os.path.join(os.path.dirname(__file__), "template.xlsx")
-    if not os.path.exists(template_path):
-        # Create a minimal template if missing
-        df = pd.DataFrame(columns=[
-            "Date", "From", "To", "KM", "Amount", "Trip start time", "Trip end time"
-        ])
-        df.to_excel(template_path, index=False)
-    return send_file(template_path, as_attachment=True, download_name="template.xlsx")
+    """Download Excel template"""
+    return send_file("template.xlsx", as_attachment=True)
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5055)
+    app.run(host="0.0.0.0", port=5000, debug=True)
